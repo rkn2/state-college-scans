@@ -100,6 +100,8 @@ summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
 .part label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
 .attrgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .attrgrid .wide { grid-column: 1 / -1; }
+.part label.blank { display: flex; align-items: center; justify-content: flex-start; gap: 8px; color: var(--ink); width: fit-content; cursor: pointer; }
+.part label.blank input { width: auto; margin: 0; }
 .attrgrid select, .attrgrid input, .part input { width: 100%; }
 
 .who { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
@@ -155,7 +157,7 @@ summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
       <li><b>Open on the map.</b> The public map opens on the building with that year's Sanborn map underneath, outlined in red. Read the house number the Sanborn map prints on it, which is often different from today's.</li>
       <li><b>Open the sheet.</b> The library's viewer has a zoom. Find the same building by its streets and printed number. Sheet 1 of each year has the key map and street index.</li>
       <li><b>Confirm the sheet</b> (only for some buildings). <b>Right sheet</b> if the sheet draws this lot. <b>Wrong sheet</b> if it's on another sheet, and type the right number. <b>Not on any sheet</b> if that year's maps stop short of the lot. <b>Not sure</b> if you can't tell, and say why. A lot cut by a sheet edge is on both sheets, like <span class="mono">6 &amp; 7</span>.</li>
-      <li><b>What the sheet shows.</b> For each year, the color gives the material (yellow frame, pink brick, blue stone, gray iron or metal, brown fireproof). The number in a corner is the stories (½ for a half story). The letter is the use (D dwelling, F flats, S store, A auto or garage). Copy the printed house number. Compare with the year before to say whether it changed. Use <b>Can't tell</b> or <b>Other</b> with a note when the sheet isn't clear.</li>
+      <li><b>What the sheet shows.</b> For each year, the color gives the material (yellow frame, pink brick, blue stone, gray iron or metal, brown fireproof). The number in a corner is the stories (½ for a half story). The letter is the use (D dwelling, F flats, S store, A auto or garage). Copy the printed house number. Compare with the year before to say whether it changed. Use <b>Can't tell</b> or <b>Other</b> with a note when the sheet isn't clear. If the sheet covers the lot but no building is drawn on it that year (it was built later, or already gone), tick <b>No building drawn</b> instead of Can't tell.</li>
     </ul>
   </details>
 
@@ -188,11 +190,12 @@ summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
   const YEARS = ['1906', '1911', '1922', '1929'];
   const VERDICT = { right: 'Right sheet', wrong: 'Wrong sheet', absent: 'Not on any sheet', unsure: 'Not sure' };
   const CANT = "Can't tell";
-  const OPTS = {  // from the standard Sanborn key; Other and Can't tell always available
-    material: ['Frame (yellow)', 'Brick (pink)', 'Stone (blue)', 'Brick veneer on frame', 'Iron or metal-clad (gray)', 'Fireproof (brown)', 'Concrete or cement block', 'Other', CANT],
-    stories: ['1', '1½', '2', '2½', '3', '3½', '4 or more', CANT],
-    use: ['Dwelling (D)', 'Flats or apartments (F)', 'Store (S)', 'Auto or garage (A)', 'Shed or outbuilding', 'Church, school or public', 'Other', CANT],
-    change: ['First map it is on', 'Same as the map before', 'Added on', 'Made smaller', 'Replaced by a new building', CANT],
+  const NONE = 'No building drawn';  // the sheet covers the lot but draws no building there that year (built later, or gone)
+  const OPTS = {  // from the standard Sanborn key; Other and Can't tell always available; NONE is set by the checkbox
+    material: ['Frame (yellow)', 'Brick (pink)', 'Stone (blue)', 'Brick veneer on frame', 'Iron or metal-clad (gray)', 'Fireproof (brown)', 'Concrete or cement block', 'Other', CANT, NONE],
+    stories: ['1', '1½', '2', '2½', '3', '3½', '4 or more', CANT, NONE],
+    use: ['Dwelling (D)', 'Flats or apartments (F)', 'Store (S)', 'Auto or garage (A)', 'Shed or outbuilding', 'Church, school or public', 'Other', CANT, NONE],
+    change: ['First map it is on', 'Same as the map before', 'Added on', 'Made smaller', 'Replaced by a new building', CANT, NONE],
   };
   const LABEL = { material: 'Material', stories: 'Stories', use: 'Use', change: 'Since the map before', number: 'Printed number', note: 'Note' };
   const NEED = ['material', 'stories', 'use'];
@@ -352,8 +355,13 @@ summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
       const sel = (f) => { const s = el('select', { ariaLabel: `${y} ${LABEL[f]}` }, new Option('—', ''), ...OPTS[f].map((o) => new Option(o, o))); s.value = a[f] || (f === 'change' && i === 0 ? '' : ''); return s; };
       const fields = { material: sel('material'), stories: sel('stories'), use: sel('use'), change: sel('change'),
         number: el('input', { type: 'text', value: a.number || '', placeholder: 'e.g. 405' }), note: el('input', { type: 'text', value: a.note || '', placeholder: 'Anything else (porch, outbuilding, roof)' }) };
+      const blank = el('input', { type: 'checkbox', checked: a.material === NONE });
+      const EMPTY = ['material', 'stories', 'use', 'change'];
+      const setBlank = (first) => EMPTY.forEach((f) => { if (blank.checked) fields[f].value = NONE; else if (!first && fields[f].value === NONE) fields[f].value = ''; fields[f].disabled = blank.checked; });
+      blank.onchange = () => setBlank(false); setBlank(true);
       const box = el('div', { className: 'part' },
         el('div', { className: 'parthead' }, el('b', { textContent: y }), ' ', ...sheetLinks(u, y, r)),
+        el('label', { className: 'blank' }, blank, ' No building drawn on this lot in ' + y),
         el('div', { className: 'attrgrid' }, ...Object.entries(fields).map(([f, inp]) => el('label', { className: f === 'note' ? 'wide' : '' }, LABEL[f], inp))));
       return { y, box, read: () => { const o = Object.fromEntries(Object.entries(fields).map(([f, inp]) => [f, inp.value.trim()])); return Object.values(o).some(Boolean) ? o : null; } };
     });
